@@ -47,17 +47,17 @@ function App() {
     setCurrentPage('form');
   };
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center font-bold text-gray-500 bg-slate-50">กำลังตรวจสอบสิทธิ์...</div>;
+  if (loading) return <div className="min-h-screen flex items-center justify-center font-bold text-gray-400 bg-slate-50 text-xl animate-pulse">กำลังตรวจสอบสิทธิ์...</div>;
   if (!session) return <Login />;
   
   if (profile && profile.is_approved === false) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 text-center">
-        <div className="bg-white p-10 rounded-2xl shadow-xl max-w-md border border-gray-100">
-          <div className="text-6xl mb-6">⏳</div>
-          <h2 className="text-2xl font-bold text-orange-600 mb-3">บัญชีของคุณรอการอนุมัติ</h2>
-          <p className="text-gray-600 mb-8 leading-relaxed">กรุณารอผู้ดูแลระบบ (Admin) ตรวจสอบและอนุมัติสิทธิ์การเข้าใช้งานของคุณ เพื่อเข้าสู่ระบบบันทึกข้อมูล</p>
-          <button onClick={handleLogout} className="text-gray-500 font-semibold hover:text-red-600 transition-colors">← ออกจากระบบ</button>
+        <div className="bg-white p-12 rounded-3xl shadow-xl max-w-md border border-gray-100">
+          <div className="text-7xl mb-6 drop-shadow-md">⏳</div>
+          <h2 className="text-2xl font-bold text-orange-600 mb-4">บัญชีรอการอนุมัติ</h2>
+          <p className="text-gray-500 mb-8 leading-relaxed">กรุณารอผู้ดูแลระบบ (Admin) ตรวจสอบและอนุมัติสิทธิ์ เพื่อเข้าใช้งานระบบบันทึกการเยี่ยมบ้าน</p>
+          <button onClick={handleLogout} className="text-gray-400 font-bold hover:text-red-500 transition-colors">← ออกจากระบบ</button>
         </div>
       </div>
     );
@@ -66,47 +66,46 @@ function App() {
   const isAdmin = profile?.role === 'admin';
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans">
+    <div className="min-h-screen bg-slate-50 font-sans selection:bg-blue-200">
       
-      {/* 🌟 Navbar แบบ Glassmorphism (โปร่งแสงและเบลอพื้นหลัง) */}
-      <nav className="sticky top-0 z-40 w-full bg-white/80 backdrop-blur-md border-b border-gray-200 shadow-sm">
+      {/* 🌟 Navbar แบบพรีเมียม */}
+      <nav className="sticky top-0 z-40 w-full bg-white/90 backdrop-blur-lg border-b border-gray-200 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row justify-between items-center h-auto md:h-16 py-3 md:py-0 gap-4">
+          <div className="flex flex-col md:flex-row justify-between items-center h-auto md:h-20 py-4 md:py-0 gap-4">
             
-            {/* โลโก้ และ เมนูหลัก */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="text-xl font-extrabold text-blue-700 mr-4 tracking-tight flex items-center gap-2">
-                <span className="text-2xl">🏫</span> 
+            {/* โลโก้ และ เมนู */}
+            <div className="flex flex-wrap items-center gap-2 md:gap-4">
+              <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-700 to-indigo-600 mr-4 md:mr-8 flex items-center gap-3">
+                <span className="text-3xl filter drop-shadow-sm">🏡</span> 
                 <span className="hidden sm:inline">ระบบเยี่ยมบ้าน</span>
               </div>
               
-              <button onClick={() => navigateTo('dashboard')} className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${currentPage === 'dashboard' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
+              <button onClick={() => navigateTo('dashboard')} className={`px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${currentPage === 'dashboard' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 transform scale-105' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
                 📊 แดชบอร์ด
               </button>
               
-              <button onClick={() => navigateTo('form')} className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 ${currentPage === 'form' ? 'bg-blue-600 text-white shadow-md' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
-                📝 {editVisitId ? 'แก้ไขข้อมูล' : 'เพิ่มข้อมูล'}
+              <button onClick={() => navigateTo('form')} className={`px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${currentPage === 'form' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 transform scale-105' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
+                📝 {editVisitId ? 'แก้ไขข้อมูลนักเรียน' : 'เพิ่มข้อมูลใหม่'}
               </button>
               
               {isAdmin && (
-                <button onClick={() => navigateTo('admin')} className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 border-2 ${currentPage === 'admin' ? 'bg-red-50 text-red-700 border-red-200' : 'border-transparent text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
+                <button onClick={() => navigateTo('admin')} className={`px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 border-2 ${currentPage === 'admin' ? 'bg-red-50 text-red-700 border-red-200 shadow-sm' : 'border-transparent text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
                   ⚙️ จัดการระบบ
                 </button>
               )}
             </div>
 
-            {/* โปรไฟล์ผู้ใช้ และ ปุ่มออกจากระบบ */}
-            <div className="flex items-center gap-4 bg-gray-50/50 px-4 py-1.5 rounded-full border border-gray-200 shadow-inner">
-              <div className="text-xs sm:text-sm flex items-center gap-2">
-                <div className={`w-2 h-2 rounded-full ${isAdmin ? 'bg-red-500' : 'bg-green-500'}`}></div>
-                <span className="font-medium text-gray-700 truncate max-w-[150px]">{session.user.email}</span>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm ${isAdmin ? 'bg-gradient-to-r from-red-500 to-red-600' : 'bg-gradient-to-r from-blue-500 to-blue-600'}`}>
+            {/* โปรไฟล์ผู้ใช้ */}
+            <div className="flex items-center gap-5 bg-white px-5 py-2 rounded-2xl border border-gray-100 shadow-sm">
+              <div className="text-sm flex flex-col md:flex-row md:items-center gap-1 md:gap-3 text-left">
+                <span className="font-semibold text-gray-700 truncate max-w-[180px]">{session.user.email}</span>
+                <span className={`px-2.5 py-1 rounded-lg text-[11px] font-black text-white shadow-sm tracking-wider inline-block text-center ${isAdmin ? 'bg-gradient-to-r from-rose-500 to-red-600' : 'bg-gradient-to-r from-indigo-500 to-blue-600'}`}>
                   {isAdmin ? 'ADMIN' : 'TEACHER'}
                 </span>
               </div>
-              <div className="h-4 w-px bg-gray-300"></div>
-              <button onClick={handleLogout} className="text-red-500 font-semibold text-sm hover:text-red-700 transition-colors p-1">
-                ออกจากระบบ
+              <div className="h-8 w-[2px] bg-gray-100 hidden md:block"></div>
+              <button onClick={handleLogout} className="text-gray-400 hover:text-red-600 font-bold p-2 rounded-lg hover:bg-red-50 transition-all">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
               </button>
             </div>
             
@@ -114,8 +113,8 @@ function App() {
         </div>
       </nav>
 
-      {/* 🌟 พื้นที่แสดงเนื้อหา (Content Area) */}
-      <main className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      {/* 🌟 พื้นที่เนื้อหา */}
+      <main className="py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {currentPage === 'admin' && isAdmin ? <AdminPanel /> : 
          currentPage === 'dashboard' ? <Dashboard onEdit={handleEdit} /> : 
          <VisitForm editId={editVisitId} onComplete={() => navigateTo('dashboard')} />}
