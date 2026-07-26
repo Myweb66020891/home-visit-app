@@ -12,38 +12,63 @@ const PrintCheck = ({ label, checked }) => (
 function Dashboard({ onEdit }) {
   const [visits, setVisits] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [teachersList, setTeachersList] = useState([]);
+
+  // ================= 🌟 State สำหรับ Filter & Sort =================
   const [searchTerm, setSearchTerm] = useState('');
   const [filterClass, setFilterClass] = useState('');
+  const [filterRisk, setFilterRisk] = useState(''); // ตัวกรองความเสี่ยง
+  const [filterTeacher, setFilterTeacher] = useState(''); // ตัวกรองเฉพาะครู (สำหรับ Admin)
+  const [sortBy, setSortBy] = useState('date_desc'); // การจัดเรียง
 
-  // State สำหรับ Modal ดูรายละเอียด
+  // State สำหรับ Modal ดูรายละเอียด และ Print PDF (ของเดิม)
   const [selectedVisit, setSelectedVisit] = useState(null);
   const [householdMembers, setHouseholdMembers] = useState([]);
   const [visitImages, setVisitImages] = useState([]);
   const [loadingDetails, setLoadingDetails] = useState(false);
-
-  // State สำหรับโหมด Print PDF
   const [printData, setPrintData] = useState(null);
   const [isPrinting, setIsPrinting] = useState(false);
 
   useEffect(() => {
-    fetchVisits();
+    checkUserRoleAndFetchData();
     
-    // ดักจับอีเวนต์เมื่อหน้าต่างปริ้นท์ปิดลง ให้ล้างค่าคืนหน้าจอปกติ
     const afterPrint = () => setIsPrinting(false);
     window.addEventListener('afterprint', afterPrint);
     return () => window.removeEventListener('afterprint', afterPrint);
   }, []);
 
-  const fetchVisits = async () => {
+  // 🌟 ฟังก์ชันเช็คสิทธิ์แอดมินและดึงข้อมูล
+  const checkUserRoleAndFetchData = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('home_visits')
-        .select('id, student_first_name, student_last_name, class_level, student_citizen_id, created_at')
-        .order('created_at', { ascending: false });
+      // 1. หาว่าใครล็อกอินอยู่
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
 
-      if (error) throw error;
-      setVisits(data || []);
+      // 2. เช็ค Role จากตาราง profiles
+      const { data: profile } = await supabase.from('profiles').select('role, email').eq('id', session.user.id).single();
+      const userRole = profile?.role || 'teacher';
+      setCurrentUser({ id: session.user.id, role: userRole, email: profile?.email });
+
+      // 3. ดึงข้อมูลการเยี่ยมบ้านทั้งหมด (และ Join ตาราง profiles เพื่อเอาชื่อครูมาด้วย)
+      const { data: visitsData, error: visitErr } = await supabase
+        .from('home_visits')
+        .select(`
+          *,
+          profiles:teacher_id ( email )
+        `)
+        .order('created_at', { ascending: false });
+      
+      if (visitErr) throw visitErr;
+      
+      // ถ้าเป็น Admin ดึงรายชื่อครูทั้งหมดมาใส่ Dropdown ด้วย
+      if (userRole === 'admin') {
+        const { data: teachers } = await supabase.from('profiles').select('id, email').eq('role', 'teacher');
+        setTeachersList(teachers || []);
+      }
+
+      setVisits(visitsData || []);
     } catch (error) {
       alert('ไม่สามารถดึงข้อมูลได้: ' + error.message);
     } finally {
@@ -81,15 +106,12 @@ function Dashboard({ onEdit }) {
   const fetchFullDetails = async (visitId) => {
     const { data: visitData, error: visitError } = await supabase.from('home_visits').select('*').eq('id', visitId).single();
     if (visitError) throw visitError;
-
     const { data: membersData } = await supabase.from('household_members').select('*').eq('visit_id', visitId).order('member_number', { ascending: true });
-    
     const { data: files } = await supabase.storage.from('visit_images').list('', { search: visitId });
     let imageUrls = [];
     if (files && files.length > 0) {
       imageUrls = files.map(file => supabase.storage.from('visit_images').getPublicUrl(file.name).data.publicUrl);
     }
-
     return { visitData, membersData: membersData || [], imageUrls };
   };
 
@@ -113,54 +135,103 @@ function Dashboard({ onEdit }) {
     try {
       alert('กำลังเตรียมเอกสาร PDF... กรุณารอสักครู่');
       const details = await fetchFullDetails(visitId);
-      
       setPrintData(details);
       setIsPrinting(true);
-
-      setTimeout(() => {
-        window.print();
-      }, 800);
-      
+      setTimeout(() => window.print(), 800);
     } catch (error) {
       alert('เกิดข้อผิดพลาดในการสร้างเอกสาร: ' + error.message);
       setIsPrinting(false);
     }
   };
 
-  const checkArr = (arr, val) => arr && Array.isArray(arr) && arr.includes(val);
+  // ================= 🌟 ระบบคัดกรองข้อมูล (Filter & Sort Logic) =================
+  const checkRisk = (v) => {
+    const hasRisk = 
+      (v.risk_health?.length > 0) || (v.risk_welfare?.length > 0) || 
+      (v.risk_drugs?.length > 0) || (v.risk_violence?.length > 0) || 
+      (v.risk_sexual?.length > 0) || (v.risk_gaming?.length > 0);
+    return hasRisk;
+  };
 
-  const filteredVisits = visits.filter(v => {
+  // 1. คัดกรอง (Filter)
+  let processedVisits = visits.filter(v => {
     const searchMatch = `${v.student_first_name || ''} ${v.student_last_name || ''}`.toLowerCase().includes(searchTerm.toLowerCase());
     const classMatch = filterClass === '' || v.class_level === filterClass;
-    return searchMatch && classMatch;
+    
+    const riskMatch = filterRisk === '' || 
+                      (filterRisk === 'risk' ? checkRisk(v) : !checkRisk(v));
+    
+    const viewPermissionMatch = currentUser?.role === 'admin' 
+      ? (filterTeacher === '' || v.teacher_id === filterTeacher)
+      : (v.teacher_id === currentUser?.id || !v.teacher_id);
+
+    return searchMatch && classMatch && riskMatch && viewPermissionMatch;
   });
+
+  // 2. จัดเรียง (Sort)
+  processedVisits = processedVisits.sort((a, b) => {
+    if (sortBy === 'date_desc') return new Date(b.created_at) - new Date(a.created_at);
+    if (sortBy === 'date_asc') return new Date(a.created_at) - new Date(b.created_at);
+    if (sortBy === 'name_asc') return (a.student_first_name || '').localeCompare(b.student_first_name || '');
+    return 0;
+  });
+
+  // 3. คำนวณสถิติ
+  const stats = {
+    total: processedVisits.length,
+    withRisk: processedVisits.filter(v => checkRisk(v)).length,
+    today: processedVisits.filter(v => new Date(v.created_at).toDateString() === new Date().toDateString()).length
+  };
+
+  // ================= 🌟 ฟังก์ชัน Export เป็นไฟล์ Excel (CSV) =================
+  const exportToCSV = () => {
+    if (processedVisits.length === 0) {
+      alert('ไม่มีข้อมูลสำหรับส่งออกครับ');
+      return;
+    }
+
+    const headers = ['ลำดับ', 'เลขประจำตัวประชาชน', 'ชื่อ', 'นามสกุล', 'ระดับชั้น', 'ความเสี่ยง', 'วันที่บันทึก', 'ครูผู้บันทึก (อีเมล)'];
+    const csvRows = [headers];
+    
+    processedVisits.forEach((v, index) => {
+      const row = [
+        index + 1,
+        `="${v.student_citizen_id || ''}"`, 
+        v.student_first_name || '',
+        v.student_last_name || '',
+        v.class_level || '',
+        checkRisk(v) ? 'มีความเสี่ยง' : 'ปกติ',
+        new Date(v.created_at).toLocaleDateString('th-TH'),
+        v.profiles?.email || '-'
+      ];
+      
+      const formattedRow = row.map(text => `"${String(text).replace(/"/g, '""')}"`);
+      csvRows.push(formattedRow.join(','));
+    });
+
+    const csvString = '\uFEFF' + csvRows.join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `ข้อมูลเยี่ยมบ้าน_${new Date().toLocaleDateString('th-TH').replace(/\//g, '-')}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+  
+  const checkArr = (arr, val) => arr && Array.isArray(arr) && arr.includes(val);
 
   return (
     <>
-      {/* ================= CSS จัดการหน้าปริ้นท์ (บังคับซ่อนเมนูและแถบต่างๆ) ================= */}
       <style>{`
-        @media screen {
-          #print-section { display: none !important; }
-        }
+        @media screen { #print-section { display: none !important; } }
         @media print {
-          /* ซ่อน Header/Footer ของเบราว์เซอร์ เช่น วันที่ และ localhost */
           @page { size: A4; margin: 0; } 
           body { margin: 0; padding: 0; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          
-          /* ซ่อนทุกสิ่งบนหน้าเว็บทั้งหมดอย่างเด็ดขาด */
           body * { visibility: hidden; }
-          
-          /* แสดงเฉพาะคอนเทนเนอร์ที่ใช้ปริ้นท์ */
-          #print-section, #print-section * { 
-            visibility: visible; 
-          }
-          #print-section {
-            display: block !important;
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-          }
+          #print-section, #print-section * { visibility: visible; }
+          #print-section { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
           .page-break { page-break-before: always; }
         }
       `}</style>
@@ -168,53 +239,125 @@ function Dashboard({ onEdit }) {
       {/* ================= หน้าจอ DASHBOARD ปกติ ================= */}
       <div className="max-w-7xl mx-auto p-6 bg-white shadow-lg rounded mt-6 mb-10 text-gray-700 relative">
         <div className="flex flex-col md:flex-row justify-between items-center mb-6 border-b pb-4 gap-4">
-          <h1 className="text-2xl font-bold text-blue-800">แดชบอร์ดข้อมูลการเยี่ยมบ้าน</h1>
-          <div className="flex gap-2 items-center">
-            <div className="bg-blue-100 text-blue-800 px-4 py-2 rounded font-bold">จำนวน: {filteredVisits.length} คน</div>
-            {visits.length > 0 && <button onClick={handleDeleteAll} className="bg-red-600 text-white px-4 py-2 rounded font-bold hover:bg-red-700">🗑️ ลบทั้งหมด</button>}
+          <h1 className="text-2xl font-bold text-blue-800">
+            📊 แดชบอร์ดข้อมูลการเยี่ยมบ้าน 
+            {currentUser?.role === 'admin' && <span className="ml-2 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-full uppercase">Admin View</span>}
+          </h1>
+          
+          <div className="flex gap-2 items-center flex-wrap">
+            {/* 🌟 ปุ่ม Export Excel */}
+            <button 
+              onClick={exportToCSV} 
+              className="bg-green-600 text-white px-4 py-2 rounded font-bold hover:bg-green-700 shadow-sm flex items-center gap-2 transition"
+            >
+              📥 Export to Excel
+            </button>
+
+            {visits.length > 0 && currentUser?.role === 'admin' && (
+              <button onClick={handleDeleteAll} className="bg-red-50 text-red-600 border border-red-200 px-4 py-2 rounded font-bold hover:bg-red-600 hover:text-white transition">
+                🗑️ ลบข้อมูลทั้งหมด
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row gap-4 mb-6">
-          <input type="text" placeholder="ค้นหาชื่อ หรือนามสกุล..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="flex-1 border p-2 rounded" />
-          <select value={filterClass} onChange={(e) => setFilterClass(e.target.value)} className="border p-2 rounded w-full md:w-48 bg-white">
+        {/* 🌟 การ์ดสรุปสถิติ (Stats Summary) */}
+        {!loading && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl flex items-center justify-between">
+              <div><p className="text-sm text-blue-600 font-bold mb-1">เยี่ยมบ้านแล้วทั้งหมด</p><h3 className="text-3xl font-black text-blue-800">{stats.total} <span className="text-sm font-normal">คน</span></h3></div>
+              <div className="text-4xl">👨‍🎓</div>
+            </div>
+            <div className="bg-orange-50 border border-orange-100 p-4 rounded-xl flex items-center justify-between">
+              <div><p className="text-sm text-orange-600 font-bold mb-1">กลุ่มเฝ้าระวัง/มีความเสี่ยง</p><h3 className="text-3xl font-black text-orange-800">{stats.withRisk} <span className="text-sm font-normal">คน</span></h3></div>
+              <div className="text-4xl">⚠️</div>
+            </div>
+            <div className="bg-green-50 border border-green-100 p-4 rounded-xl flex items-center justify-between">
+              <div><p className="text-sm text-green-600 font-bold mb-1">ข้อมูลใหม่วันนี้</p><h3 className="text-3xl font-black text-green-800">{stats.today} <span className="text-sm font-normal">คน</span></h3></div>
+              <div className="text-4xl">✅</div>
+            </div>
+          </div>
+        )}
+
+        {/* 🌟 กล่องเครื่องมือ Filter และ Sort */}
+        <div className="bg-gray-50 p-4 rounded-xl mb-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 border border-gray-100">
+          <input type="text" placeholder="🔍 ค้นหาชื่อ หรือนามสกุล..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full border p-2 rounded bg-white" />
+          
+          <select value={filterClass} onChange={(e) => setFilterClass(e.target.value)} className="w-full border p-2 rounded bg-white">
             <option value="">-- ทุกระดับชั้น --</option>
             {[...new Set(visits.map(v => v.class_level).filter(Boolean))].map(cls => <option key={cls} value={cls}>{cls}</option>)}
           </select>
+
+          <select value={filterRisk} onChange={(e) => setFilterRisk(e.target.value)} className="w-full border p-2 rounded bg-white">
+            <option value="">-- ทุกกลุ่มความเสี่ยง --</option>
+            <option value="risk">⚠️ เฉพาะกลุ่มเฝ้าระวัง/มีปัญหา</option>
+            <option value="normal">✅ กลุ่มปกติ (ไม่มีปัญหา)</option>
+          </select>
+
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="w-full border p-2 rounded bg-white">
+            <option value="date_desc">🕒 ล่าสุด -&gt; เก่าสุด</option>
+            <option value="date_asc">🕒 เก่าสุด -&gt; ล่าสุด</option>
+            <option value="name_asc">🔤 ก - ฮ (เรียงตามชื่อ)</option>
+          </select>
+
+          {currentUser?.role === 'admin' && (
+            <div className="lg:col-span-4 mt-2 pt-3 border-t">
+              <label className="text-xs font-bold text-gray-500 mr-3">👑 Admin Filter:</label>
+              <select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)} className="border p-2 rounded bg-white text-sm w-full md:w-auto">
+                <option value="">-- ดูข้อมูลของทุกคุณครู --</option>
+                {teachersList.map(t => <option key={t.id} value={t.id}>เพิ่มโดย: {t.email}</option>)}
+              </select>
+            </div>
+          )}
         </div>
 
-        {loading ? <div className="text-center py-10 font-bold text-gray-500">กำลังโหลดข้อมูล...</div> : (
-          <div className="overflow-x-auto border rounded">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-gray-100 border-b">
+        {loading ? <div className="text-center py-10 font-bold text-gray-500 animate-pulse">กำลังโหลดข้อมูลและสถิติ...</div> : (
+          <div className="overflow-x-auto border rounded-xl shadow-sm">
+            <table className="w-full text-left text-sm whitespace-nowrap">
+              <thead className="bg-gray-100 border-b text-gray-600">
                 <tr>
-                  <th className="p-3">ลำดับ</th><th className="p-3">เลข ปชช.</th><th className="p-3">ชื่อ - นามสกุล</th>
-                  <th className="p-3">ระดับชั้น</th><th className="p-3">วันที่</th><th className="p-3 text-center">จัดการ</th>
+                  <th className="p-4">นักเรียน</th>
+                  <th className="p-4">ระดับชั้น</th>
+                  <th className="p-4 text-center">ความเสี่ยง</th>
+                  {currentUser?.role === 'admin' && <th className="p-4 text-gray-400 font-normal">เพิ่มโดย (Admin View)</th>}
+                  <th className="p-4">วันที่บันทึก</th>
+                  <th className="p-4 text-center">จัดการ</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredVisits.length > 0 ? (
-                  filteredVisits.map((v, i) => (
-                    <tr key={v.id} className="border-b hover:bg-gray-50 transition-colors">
-                      <td className="p-3 text-gray-500">{i + 1}</td><td className="p-3">{v.student_citizen_id || '-'}</td>
-                      <td className="p-3 font-semibold text-blue-700">{v.student_first_name} {v.student_last_name}</td>
-                      <td className="p-3"><span className="bg-gray-200 px-2 py-1 rounded text-xs font-bold">{v.class_level || '-'}</span></td>
-                      <td className="p-3">{new Date(v.created_at).toLocaleDateString('th-TH')}</td>
-                      <td className="p-3 text-center flex justify-center gap-2">
-                        <button onClick={() => handleViewDetails(v.id)} className="bg-blue-600 text-white px-3 py-1 rounded text-xs font-bold hover:bg-blue-700">รายละเอียด</button>
-                        
-                        {/* 🌟 ปุ่มแก้ไขถูกเพิ่มเข้ามาตรงนี้ครับ */}
-                        {onEdit && (
-                          <button onClick={() => onEdit(v.id)} className="bg-yellow-500 text-white px-3 py-1 rounded text-xs font-bold hover:bg-yellow-600">✏️ แก้ไข</button>
+              <tbody className="divide-y divide-gray-100">
+                {processedVisits.length > 0 ? (
+                  processedVisits.map((v) => (
+                    <tr key={v.id} className="hover:bg-gray-50/70 transition-colors">
+                      <td className="p-4">
+                        <div className="font-bold text-blue-700">{v.student_first_name} {v.student_last_name}</div>
+                        <div className="text-xs text-gray-400">เลข ปชช: {v.student_citizen_id || '-'}</div>
+                      </td>
+                      <td className="p-4"><span className="bg-gray-200 px-2 py-1 rounded text-xs font-bold text-gray-700">{v.class_level || '-'}</span></td>
+                      
+                      <td className="p-4 text-center">
+                        {checkRisk(v) ? (
+                           <span className="bg-orange-100 text-orange-700 border border-orange-200 px-2 py-1 rounded-full text-xs font-bold">⚠️ มีความเสี่ยง</span>
+                        ) : (
+                           <span className="bg-green-100 text-green-700 border border-green-200 px-2 py-1 rounded-full text-xs font-bold">✅ ปกติ</span>
                         )}
-                        
-                        <button onClick={() => handlePrint(v.id)} className="bg-purple-600 text-white px-3 py-1 rounded text-xs font-bold hover:bg-purple-700">🖨️ พิมพ์ PDF</button>
-                        <button onClick={() => handleDelete(v.id, v.student_first_name)} className="bg-red-500 text-white px-3 py-1 rounded text-xs font-bold hover:bg-red-600">ลบ</button>
+                      </td>
+
+                      {currentUser?.role === 'admin' && (
+                        <td className="p-4 text-xs text-gray-500">{v.profiles?.email || 'ไม่มีข้อมูลครู'}</td>
+                      )}
+
+                      <td className="p-4 text-gray-500">{new Date(v.created_at).toLocaleDateString('th-TH')}</td>
+                      
+                      <td className="p-4 text-center flex justify-center gap-2">
+                        <button onClick={() => handleViewDetails(v.id)} className="bg-blue-50 text-blue-600 border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-blue-600 hover:text-white transition">รายละเอียด</button>
+                        {onEdit && <button onClick={() => onEdit(v.id)} className="bg-yellow-50 text-yellow-600 border border-yellow-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-yellow-500 hover:text-white transition">✏️ แก้ไข</button>}
+                        <button onClick={() => handlePrint(v.id)} className="bg-purple-50 text-purple-600 border border-purple-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-purple-600 hover:text-white transition">🖨️ PDF</button>
+                        <button onClick={() => handleDelete(v.id, v.student_first_name)} className="bg-red-50 text-red-600 border border-red-200 px-3 py-1.5 rounded-lg text-xs font-bold hover:bg-red-600 hover:text-white transition">ลบ</button>
                       </td>
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan="6" className="text-center py-8 text-gray-500">ไม่พบข้อมูลนักเรียน</td></tr>
+                  <tr><td colSpan="6" className="text-center py-10 text-gray-400 font-medium bg-gray-50">ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>
                 )}
               </tbody>
             </table>
@@ -226,12 +369,19 @@ function Dashboard({ onEdit }) {
       {selectedVisit && !isPrinting && (
         <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4">
           <div className="bg-white rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
-            <div className="bg-blue-800 text-white p-4 flex justify-between">
+            <div className="bg-blue-800 text-white p-4 flex justify-between rounded-t-xl">
               <h2 className="font-bold">หน้าต่างแสดงรายละเอียดเบื้องต้น</h2>
-              <button onClick={() => setSelectedVisit(null)} className="font-bold text-red-300">ปิด (X)</button>
+              <button onClick={() => setSelectedVisit(null)} className="font-bold text-red-300 hover:text-red-100">ปิด (X)</button>
             </div>
             <div className="p-6 overflow-y-auto">
-              <button onClick={() => handlePrint(selectedVisit.id)} className="w-full bg-purple-600 text-white p-4 rounded font-bold mb-4 shadow hover:bg-purple-700 transition">
+              {selectedVisit.latitude && selectedVisit.longitude && (
+                <div className="mb-4 bg-blue-50 p-3 rounded-lg border border-blue-100 flex items-center justify-between">
+                  <span className="font-bold text-blue-800">📍 มีข้อมูลพิกัดบ้านนักเรียน</span>
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${selectedVisit.latitude},${selectedVisit.longitude}`} target="_blank" rel="noreferrer" className="text-sm bg-blue-600 text-white px-3 py-1 rounded font-bold hover:bg-blue-700">เปิด Google Maps</a>
+                </div>
+              )}
+              
+              <button onClick={() => handlePrint(selectedVisit.id)} className="w-full bg-purple-600 text-white p-4 rounded-xl font-bold mb-4 shadow hover:bg-purple-700 transition">
                 🖨️ กดสร้างรายงาน (PDF) เพื่อดูข้อมูลฉบับเต็มทั้งหมด
               </button>
             </div>
@@ -239,11 +389,9 @@ function Dashboard({ onEdit }) {
         </div>
       )}
 
-      {/* ================= หน้ากระดาษ A4 สำหรับ PRINT (ซ่อนไว้เสมอจนกว่าจะกดพิมพ์) ================= */}
+      {/* ================= หน้ากระดาษ A4 สำหรับ PRINT ================= */}
       {isPrinting && printData && (
         <div id="print-section" className="text-black font-sans bg-white">
-          
-          {/* ----- หน้าที่ 1 ----- */}
           <div className="p-[15mm] mx-auto w-[210mm] min-h-[297mm] box-border relative bg-white">
             <div className="absolute top-[15mm] right-[15mm] text-sm font-bold">หน้า 1/4</div>
             <h1 className="text-2xl font-bold text-center mb-6">บันทึกการเยี่ยมบ้าน</h1>
@@ -254,6 +402,10 @@ function Dashboard({ onEdit }) {
                   <p><strong>1. ชื่อนักเรียน:</strong> {printData.visitData.student_first_name} {printData.visitData.student_last_name} 
                   <span className="ml-6"><strong>ชั้น:</strong> {printData.visitData.class_level || '-'}</span></p>
                   <p><strong>เลขที่บัตรประชาชน:</strong> {printData.visitData.student_citizen_id || '-'}</p>
+                  
+                  {(printData.visitData.latitude && printData.visitData.longitude) && (
+                    <p className="mt-2 text-gray-600 font-bold">📍 พิกัด GPS: {printData.visitData.latitude}, {printData.visitData.longitude}</p>
+                  )}
                 </div>
                 <div className="w-24 h-32 border-2 border-dashed flex items-center justify-center text-gray-400 font-bold bg-gray-50">รูปถ่าย</div>
               </div>
@@ -288,112 +440,8 @@ function Dashboard({ onEdit }) {
                   </tbody>
                 </table>
               </div>
-
-              <div className="border-t pt-4">
-                <p className="font-bold mb-2">4. สถานะของครัวเรือน</p>
-                <p className="pl-4 mb-2"><strong>4.1 ภาระพึ่งพิง:</strong> 
-                  <PrintCheck label="มีคนพิการ" checked={checkArr(printData.visitData.dependents, 'มีคนพิการ')} />
-                  <PrintCheck label="มีผู้สูงอายุเกิน 60 ปี" checked={checkArr(printData.visitData.dependents, 'มีผู้สูงอายุเกิน 60 ปี')} />
-                  <PrintCheck label="เป็นพ่อ/แม่เลี้ยงเดี่ยว" checked={checkArr(printData.visitData.dependents, 'เป็นพ่อ/แม่เลี้ยงเดี่ยว')} />
-                </p>
-                <p className="pl-4 mb-2"><strong>4.2 ประเภทที่อยู่อาศัย:</strong> {printData.visitData.housing_type || '-'}</p>
-                <p className="pl-4 mb-2"><strong>4.3 สภาพที่อยู่อาศัย:</strong> {printData.visitData.housing_condition?.join(', ') || '-'}</p>
-                <p className="pl-4"><strong>4.4 ยานพาหนะ:</strong> {printData.visitData.vehicles?.join(', ') || 'ไม่มี'}</p>
-              </div>
             </div>
           </div>
-
-          {/* ----- หน้าที่ 2 ----- */}
-          <div className="page-break p-[15mm] mx-auto w-[210mm] min-h-[297mm] box-border relative bg-white">
-            <div className="absolute top-[15mm] right-[15mm] text-sm font-bold">หน้า 2/4</div>
-            <h1 className="text-xl font-bold text-center mb-6">บันทึกการเยี่ยมบ้าน (ต่อ)</h1>
-            
-            <div className="text-sm space-y-5">
-              <p className="font-bold border-b pb-2 text-lg">5. ความสัมพันธ์ในครอบครัว</p>
-              <p><strong>5.1 เวลาอยู่ร่วมกัน:</strong> {printData.visitData.family_time_hours || '-'} ชั่วโมง/วัน</p>
-              
-              <p><strong>5.2 ความสัมพันธ์ระหว่างนักเรียนกับสมาชิก:</strong></p>
-              <table className="w-full text-sm border text-center mb-4">
-                <thead><tr className="bg-gray-100"><th className="border p-2">สมาชิก</th><th className="border p-2">ระดับความสัมพันธ์</th></tr></thead>
-                <tbody>
-                  {Object.entries(printData.visitData.family_relationships || {}).map(([person, rel]) => (
-                    <tr key={person}><td className="border p-2">{person}</td><td className="border p-2">{rel}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <p><strong>5.4 รายได้ครัวเรือนเฉลี่ยต่อคน:</strong> {printData.visitData.avg_income_per_person || '-'} บาท/เดือน</p>
-              <p><strong>5.5 นักเรียนได้เงินมาโรงเรียนวันละ:</strong> {printData.visitData.student_allowance || '-'} บาท</p>
-
-              <p className="font-bold border-b pb-2 mt-8 text-lg">6. พฤติกรรมและความเสี่ยง (ส่วนที่ 1)</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.1 สุขภาพ:</strong> {printData.visitData.risk_health?.join(', ') || 'ปกติ'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.2 สวัสดิการ/ความปลอดภัย:</strong> {printData.visitData.risk_welfare?.join(', ') || 'ปกติ'}</p>
-            </div>
-          </div>
-
-          {/* ----- หน้าที่ 3 ----- */}
-          <div className="page-break p-[15mm] mx-auto w-[210mm] min-h-[297mm] box-border relative bg-white">
-            <div className="absolute top-[15mm] right-[15mm] text-sm font-bold">หน้า 3/4</div>
-            <h1 className="text-xl font-bold text-center mb-6">บันทึกการเยี่ยมบ้าน (ต่อ)</h1>
-            
-            <div className="text-sm space-y-4">
-              <p className="font-bold border-b pb-2 text-lg mb-4">6. พฤติกรรมและความเสี่ยง (ส่วนที่ 2)</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.4 ภาระงานที่รับผิดชอบ:</strong> {printData.visitData.chores?.join(', ') || '-'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.5 กิจกรรมยามว่าง:</strong> {printData.visitData.hobbies?.join(', ') || '-'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.6 สารเสพติด:</strong> {printData.visitData.risk_drugs?.join(', ') || 'ไม่มี'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.7 ความรุนแรง:</strong> {printData.visitData.risk_violence?.join(', ') || 'ไม่มี'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.8 พฤติกรรมทางเพศ:</strong> {printData.visitData.risk_sexual?.join(', ') || 'ไม่มี'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.9 การติดเกม:</strong> {printData.visitData.risk_gaming?.join(', ') || 'ไม่มี'}</p>
-              <p className="bg-gray-50 p-2 rounded"><strong>6.11 การใช้เครื่องมือสื่อสาร:</strong> {printData.visitData.device_usage?.join(', ') || '-'}</p>
-
-              <div className="mt-20 text-center space-y-8">
-                <p className="font-bold text-lg">ขอรับรองว่าข้อมูลดังกล่าวเป็นจริง</p>
-                <div className="flex justify-around mt-10">
-                  <div>
-                    <p>ลงชื่อ ..............................................................</p>
-                    <p className="mt-3">( {printData.visitData.guardian_name} {printData.visitData.guardian_last_name} )</p>
-                    <p className="mt-2 font-bold">ผู้ปกครอง</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ----- หน้าที่ 4 ----- */}
-          <div className="page-break p-[15mm] mx-auto w-[210mm] min-h-[297mm] box-border relative bg-white">
-            <div className="absolute top-[15mm] right-[15mm] text-sm font-bold">หน้า 4/4</div>
-            <h1 className="text-xl font-bold text-center mb-8">ภาพถ่ายประกอบการเยี่ยมบ้าน</h1>
-            
-            <div className="text-sm">
-              <p className="font-bold mb-6 bg-blue-50 p-3 rounded border">บริบทภาพถ่าย: <span className="font-normal">{printData.visitData.photo_context || '-'}</span></p>
-              
-              <div className="grid grid-cols-1 gap-10 justify-items-center">
-                {printData.imageUrls.length > 0 ? (
-                  printData.imageUrls.map((url, idx) => (
-                    <div key={idx} className="w-[150mm] h-[100mm] border-4 border-gray-200 p-2 shadow-sm">
-                      <img src={url} alt="Visit Photo" className="w-full h-full object-contain bg-gray-50" />
-                      <p className="text-center mt-3 font-bold text-gray-600">รูปที่ {idx + 1}</p>
-                    </div>
-                  ))
-                ) : (
-                  <div className="w-[150mm] h-[100mm] border-2 border-dashed flex items-center justify-center text-gray-400 text-lg">
-                    ไม่มีรูปภาพแนบมาในระบบ
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-24 text-center space-y-4">
-                <p className="font-bold text-lg">ขอรับรองว่าข้อมูล และภาพถ่ายบ้านของนักเรียนเป็นความจริง</p>
-                <div className="mt-14">
-                  <p>ลงชื่อ ..............................................................</p>
-                  <p className="mt-3">( .............................................................. )</p>
-                  <p className="mt-2 font-bold">ตำแหน่ง ครูผู้เยี่ยมบ้าน</p>
-                  <p className="mt-3">วันที่ ...... เดือน ..................... พ.ศ. ............</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          
         </div>
       )}
     </>

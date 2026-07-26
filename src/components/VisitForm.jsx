@@ -15,7 +15,8 @@ function VisitForm({ editId, onComplete }) {
     past_help_received: [], parent_concerns: '', risk_health: [], risk_welfare: [],
     travel_distance_km: '', travel_time_hours: '', travel_time_mins: '', travel_method: '',
     chores: [], hobbies: [], risk_drugs: [], risk_violence: [], risk_sexual: [],
-    risk_gaming: [], internet_access: '', device_usage: [], informant: '', photo_context: ''
+    risk_gaming: [], internet_access: '', device_usage: [], informant: '', photo_context: '',
+    latitude: '', longitude: '' // 🌟 เพิ่ม state สำหรับเก็บพิกัด
   });
 
   const [householdMembers, setHouseholdMembers] = useState([
@@ -24,6 +25,7 @@ function VisitForm({ editId, onComplete }) {
   const [imageFiles, setImageFiles] = useState([]);
   
   const [submitStatus, setSubmitStatus] = useState({ loading: false, success: false, error: null });
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false); // 🌟 state เช็คสถานะดึง GPS
 
   // ================= ดึงข้อมูลเมื่อเป็นโหมดแก้ไข =================
   useEffect(() => {
@@ -87,12 +89,41 @@ function VisitForm({ editId, onComplete }) {
     }
   };
 
+  // 🌟 ฟังก์ชันดึงพิกัด GPS
+  const handleGetLocation = (e) => {
+    e.preventDefault();
+    if (!navigator.geolocation) {
+      alert('เบราว์เซอร์ของคุณไม่รองรับการดึงตำแหน่ง (GPS) ครับ');
+      return;
+    }
+
+    setIsFetchingLocation(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setFormData(prev => ({
+          ...prev,
+          latitude: position.coords.latitude.toString(),
+          longitude: position.coords.longitude.toString()
+        }));
+        setIsFetchingLocation(false);
+      },
+      (error) => {
+        alert('ดึงพิกัดไม่สำเร็จ กรุณากด "อนุญาต (Allow)" ให้เว็บเข้าถึง Location ก่อนครับ');
+        setIsFetchingLocation(false);
+      }
+    );
+  };
+
   // ================= บันทึกข้อมูล (รองรับทั้งสร้างใหม่และอัปเดต) =================
   const handleSubmit = async () => {
     try {
       setSubmitStatus({ loading: true, success: false, error: null });
       
       const parseNum = (val) => (val === '' || val === null || val === undefined) ? null : Number(val);
+
+      // 🌟 ดึงข้อมูล Session ปัจจุบัน เพื่อหา ID ของคุณครู
+      const { data: authData } = await supabase.auth.getSession();
+      const userId = authData?.session?.user?.id;
 
       const payload = {
         ...formData,
@@ -104,6 +135,11 @@ function VisitForm({ editId, onComplete }) {
         travel_time_hours: parseNum(formData.travel_time_hours),
         travel_time_mins: parseNum(formData.travel_time_mins),
       };
+
+      // 🌟 ถ้าเป็นการเพิ่มข้อมูลใหม่ ให้ใส่ ID คนเพิ่มเข้าไปด้วย
+      if (!editId && userId) {
+        payload.teacher_id = userId;
+      }
 
       let visitId = editId;
 
@@ -225,7 +261,7 @@ function VisitForm({ editId, onComplete }) {
         <span className={step === 1 ? 'text-blue-600' : ''}>หน้า 1: ข้อมูล/ครัวเรือน</span>
         <span className={step === 2 ? 'text-blue-600' : ''}>หน้า 2: สัมพันธ์/สุขภาพ</span>
         <span className={step === 3 ? 'text-blue-600' : ''}>หน้า 3: พฤติกรรมเสี่ยง</span>
-        <span className={step === 4 ? 'text-blue-600' : ''}>หน้า 4: รูปถ่าย</span>
+        <span className={step === 4 ? 'text-blue-600' : ''}>หน้า 4: รูปถ่าย/พิกัด</span>
       </div>
 
       {step === 1 && (
@@ -334,8 +370,57 @@ function VisitForm({ editId, onComplete }) {
 
       {step === 4 && (
         <div className="space-y-4 text-sm animate-fade-in">
-          <h2 className="font-bold text-lg">ภาพถ่ายประกอบการเยี่ยมบ้าน</h2>
-          <div className="bg-gray-50 p-4 border rounded">
+          <h2 className="font-bold text-lg">ภาพถ่ายและพิกัดการเยี่ยมบ้าน</h2>
+          
+          {/* 🌟 ส่วนดึงพิกัดที่เพิ่มเข้ามาใหม่ */}
+          <div className="bg-blue-50 p-4 border border-blue-100 rounded-lg shadow-sm">
+            <h3 className="font-bold text-blue-800 mb-3 flex items-center gap-2">📍 พิกัดที่ตั้งบ้านนักเรียน (ละติจูด/ลองจิจูด)</h3>
+            <button 
+              onClick={handleGetLocation} 
+              disabled={isFetchingLocation}
+              className="w-full md:w-auto mb-4 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              {isFetchingLocation ? '⏳ กำลังค้นหาพิกัด...' : '🛰️ กดเพื่อดึงตำแหน่งปัจจุบันอัตโนมัติ'}
+            </button>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm text-blue-900 mb-1 font-semibold">ละติจูด (Latitude)</label>
+                <input 
+                  type="text" 
+                  name="latitude"
+                  value={formData.latitude || ''} 
+                  onChange={handleChange}
+                  placeholder="เช่น 16.42531"
+                  className="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-blue-900 mb-1 font-semibold">ลองจิจูด (Longitude)</label>
+                <input 
+                  type="text" 
+                  name="longitude"
+                  value={formData.longitude || ''} 
+                  onChange={handleChange}
+                  placeholder="เช่น 101.15542"
+                  className="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+
+            {formData.latitude && formData.longitude && (
+              <a 
+                href={`https://www.google.com/maps/search/?api=1&query=${formData.latitude},${formData.longitude}`} 
+                target="_blank" 
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 mt-4 text-sm font-bold text-blue-600 underline hover:text-blue-800"
+              >
+                🗺️ เปิดดูตำแหน่งใน Google Maps
+              </a>
+            )}
+          </div>
+
+          <div className="bg-gray-50 p-4 border rounded mt-4">
             <label className="block font-bold mb-3">กรุณาระบุ ภาพถ่ายที่แนบมาคือ</label>
             <div className="space-y-2">
               {['ภาพถ่ายบ้านนักเรียนที่ได้รับการเยี่ยมบ้าน', 'บ้านที่อาศัยอยู่กับพ่อแม่', 'บ้านของญาติ/ผู้ปกครองที่ไม่ใช่ญาติ', 'บ้านหรือที่พักประเภท วัด มูลนิธิ หอพัก', 'ภาพนักเรียนและป้ายชื่อโรงเรียนเนื่องจากถ่ายภาพบ้านไม่ได้'].map(opt => (
