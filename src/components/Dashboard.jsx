@@ -24,24 +24,12 @@ function Dashboard({ onEdit }) {
 
   // State สำหรับ Modal ดูรายละเอียด และ Print PDF (ของเดิม)
   const [selectedVisit, setSelectedVisit] = useState(null);
-  const [householdMembers, setHouseholdMembers] = useState([]);
-  const [visitImages, setVisitImages] = useState([]);
-  const [loadingDetails, setLoadingDetails] = useState(false);
   const [printData, setPrintData] = useState(null);
   const [isPrinting, setIsPrinting] = useState(false);
-
-  useEffect(() => {
-    checkUserRoleAndFetchData();
-    
-    const afterPrint = () => setIsPrinting(false);
-    window.addEventListener('afterprint', afterPrint);
-    return () => window.removeEventListener('afterprint', afterPrint);
-  }, []);
 
   // 🌟 ฟังก์ชันเช็คสิทธิ์แอดมินและดึงข้อมูล
   const checkUserRoleAndFetchData = async () => {
     try {
-      setLoading(true);
       // 1. หาว่าใครล็อกอินอยู่
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
@@ -75,6 +63,19 @@ function Dashboard({ onEdit }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void checkUserRoleAndFetchData();
+    }, 0);
+    
+    const afterPrint = () => setIsPrinting(false);
+    window.addEventListener('afterprint', afterPrint);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('afterprint', afterPrint);
+    };
+  }, []);
 
   const handleDelete = async (visitId, studentName) => {
     if (window.confirm(`คุณแน่ใจหรือไม่ว่าต้องการลบข้อมูลของ "${studentName}" ? \n(การกระทำนี้ไม่สามารถกู้คืนได้)`)) {
@@ -118,16 +119,11 @@ function Dashboard({ onEdit }) {
   const handleViewDetails = async (visitId) => {
     try {
       setSelectedVisit({ id: visitId });
-      setLoadingDetails(true);
       const details = await fetchFullDetails(visitId);
       setSelectedVisit(details.visitData);
-      setHouseholdMembers(details.membersData);
-      setVisitImages(details.imageUrls);
     } catch (error) {
       alert('Error: ' + error.message);
       setSelectedVisit(null);
-    } finally {
-      setLoadingDetails(false);
     }
   };
 
@@ -220,19 +216,25 @@ function Dashboard({ onEdit }) {
     document.body.removeChild(link);
   };
   
-  const checkArr = (arr, val) => arr && Array.isArray(arr) && arr.includes(val);
+  const formatList = (value) => (Array.isArray(value) && value.length > 0 ? value.join(', ') : '-');
+  const formatRelationships = (relationships = {}) => {
+    const entries = Object.entries(relationships).filter(([, level]) => level);
+    if (entries.length === 0) return '-';
+    return entries.map(([person, level]) => `${person}: ${level}`).join(' | ');
+  };
 
   return (
     <>
       <style>{`
         @media screen { #print-section { display: none !important; } }
         @media print {
-          @page { size: A4; margin: 0; } 
+          @page { size: A4; margin: 12mm; } 
           body { margin: 0; padding: 0; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           body * { visibility: hidden; }
           #print-section, #print-section * { visibility: visible; }
           #print-section { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
-          .page-break { page-break-before: always; }
+          .print-page { break-after: page; page-break-after: always; break-inside: avoid; }
+          .print-page:last-child { break-after: auto; page-break-after: auto; }
         }
       `}</style>
 
@@ -392,55 +394,121 @@ function Dashboard({ onEdit }) {
       {/* ================= หน้ากระดาษ A4 สำหรับ PRINT ================= */}
       {isPrinting && printData && (
         <div id="print-section" className="text-black font-sans bg-white">
-          <div className="p-[15mm] mx-auto w-[210mm] min-h-[297mm] box-border relative bg-white">
-            <div className="absolute top-[15mm] right-[15mm] text-sm font-bold">หน้า 1/4</div>
-            <h1 className="text-2xl font-bold text-center mb-6">บันทึกการเยี่ยมบ้าน</h1>
-            
-            <div className="text-sm space-y-4">
-              <div className="flex gap-4">
-                <div className="flex-1 space-y-2">
-                  <p><strong>1. ชื่อนักเรียน:</strong> {printData.visitData.student_first_name} {printData.visitData.student_last_name} 
-                  <span className="ml-6"><strong>ชั้น:</strong> {printData.visitData.class_level || '-'}</span></p>
-                  <p><strong>เลขที่บัตรประชาชน:</strong> {printData.visitData.student_citizen_id || '-'}</p>
-                  
-                  {(printData.visitData.latitude && printData.visitData.longitude) && (
-                    <p className="mt-2 text-gray-600 font-bold">📍 พิกัด GPS: {printData.visitData.latitude}, {printData.visitData.longitude}</p>
-                  )}
-                </div>
-                <div className="w-24 h-32 border-2 border-dashed flex items-center justify-center text-gray-400 font-bold bg-gray-50">รูปถ่าย</div>
+          <div className="print-page mx-auto w-[210mm] min-h-[277mm] box-border bg-white p-0">
+            <h1 className="text-2xl font-bold text-center mb-4">บันทึกการเยี่ยมบ้าน</h1>
+            <div className="text-sm grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <p><strong>1. ชื่อนักเรียน:</strong> {printData.visitData.student_first_name} {printData.visitData.student_last_name}</p>
+                <p><strong>ชั้น:</strong> {printData.visitData.class_level || '-'}</p>
+                <p><strong>เลขที่บัตรประชาชน:</strong> {printData.visitData.student_citizen_id || '-'}</p>
+                <p><strong>เลขที่บัตรผู้ปกครอง:</strong> {printData.visitData.guardian_citizen_id || '-'}</p>
+                {(printData.visitData.latitude && printData.visitData.longitude) && (
+                  <p className="text-gray-600 font-bold">📍 พิกัด GPS: {printData.visitData.latitude}, {printData.visitData.longitude}</p>
+                )}
               </div>
-
-              <div className="border-t pt-4">
-                <p className="mb-2"><strong>2. ชื่อผู้ปกครอง:</strong> {printData.visitData.guardian_name} {printData.visitData.guardian_last_name}</p>
-                <p className="mb-2"><strong>ความสัมพันธ์:</strong> {printData.visitData.guardian_relation || '-'} <span className="ml-6"><strong>เบอร์โทรศัพท์:</strong> {printData.visitData.guardian_phone || '-'}</span></p>
-                <p className="mb-2"><strong>เลขที่บัตรประชาชน:</strong> {printData.visitData.guardian_citizen_id || '-'}</p>
-                <p className="mt-2"><PrintCheck label="เคยลงทะเบียนเพื่อสวัสดิการแห่งรัฐ" checked={printData.visitData.is_registered_poor} /></p>
-              </div>
-
-              <div className="border-t pt-4">
-                <p className="mb-2"><strong>3. จำนวนสมาชิกในครัวเรือน (รวมตัวนักเรียน):</strong> {printData.membersData.length} คน</p>
-                <table className="w-full text-xs border mt-2 text-center">
-                  <thead>
-                    <tr className="bg-gray-100">
-                      <th className="border p-2">คนที่</th><th className="border p-2">อายุ</th>
-                      <th className="border p-2">ความสัมพันธ์</th><th className="border p-2">ความพิการ</th>
-                      <th className="border p-2">ค่าจ้าง</th><th className="border p-2">เกษตร</th>
-                      <th className="border p-2">ธุรกิจ</th><th className="border p-2">สวัสดิการ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {printData.membersData.map((m, i) => (
-                      <tr key={i}>
-                        <td className="border p-1">{m.member_number}</td><td className="border p-1">{m.age || '-'}</td>
-                        <td className="border p-1">{m.relation || '-'}</td><td className="border p-1">{m.has_disability || '-'}</td>
-                        <td className="border p-1">{m.income_wage || 0}</td><td className="border p-1">{m.income_agri || 0}</td>
-                        <td className="border p-1">{m.income_business || 0}</td><td className="border p-1">{m.income_welfare || 0}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-2">
+                <p><strong>2. ชื่อผู้ปกครอง:</strong> {printData.visitData.guardian_name} {printData.visitData.guardian_last_name}</p>
+                <p><strong>ความสัมพันธ์:</strong> {printData.visitData.guardian_relation || '-'}</p>
+                <p><strong>เบอร์โทรศัพท์:</strong> {printData.visitData.guardian_phone || '-'}</p>
+                <p><strong>อาชีพผู้ปกครอง:</strong> {printData.visitData.guardian_occupation || '-'}</p>
+                <p><strong>การศึกษา:</strong> {printData.visitData.guardian_education || '-'}</p>
+                <p><PrintCheck label="เคยลงทะเบียนเพื่อสวัสดิการแห่งรัฐ" checked={printData.visitData.is_registered_poor} /></p>
               </div>
             </div>
+            <div className="mt-4 border-t pt-4">
+              <p><strong>ผู้ให้ข้อมูล:</strong> {printData.visitData.informant || '-'}</p>
+              <p className="mt-1"><strong>บริบทของภาพ:</strong> {printData.visitData.photo_context || '-'}</p>
+            </div>
+          </div>
+
+          <div className="print-page mx-auto w-[210mm] min-h-[277mm] box-border bg-white p-0">
+            <h2 className="text-xl font-bold mb-3">3. จำนวนสมาชิกในครัวเรือน</h2>
+            <p className="mb-3 text-sm"><strong>รวมตัวนักเรียน:</strong> {printData.membersData.length} คน</p>
+            <table className="w-full text-xs border-collapse border border-black text-center">
+              <thead>
+                <tr className="bg-gray-100">
+                  <th className="border border-black p-2">คนที่</th>
+                  <th className="border border-black p-2">อายุ</th>
+                  <th className="border border-black p-2">ความสัมพันธ์</th>
+                  <th className="border border-black p-2">ความพิการ</th>
+                  <th className="border border-black p-2">ค่าจ้าง</th>
+                  <th className="border border-black p-2">เกษตร</th>
+                  <th className="border border-black p-2">ธุรกิจ</th>
+                  <th className="border border-black p-2">สวัสดิการ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {printData.membersData.map((m, i) => (
+                  <tr key={i}>
+                    <td className="border border-black p-1">{m.member_number}</td>
+                    <td className="border border-black p-1">{m.age || '-'}</td>
+                    <td className="border border-black p-1">{m.relation || '-'}</td>
+                    <td className="border border-black p-1">{m.has_disability || '-'}</td>
+                    <td className="border border-black p-1">{m.income_wage || 0}</td>
+                    <td className="border border-black p-1">{m.income_agri || 0}</td>
+                    <td className="border border-black p-1">{m.income_business || 0}</td>
+                    <td className="border border-black p-1">{m.income_welfare || 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-sm"><strong>รายได้เฉลี่ยต่อคน:</strong> {printData.visitData.avg_income_per_person ?? '-'}</p>
+            <p className="mt-1 text-sm"><strong>รายได้รวมสมาชิก:</strong> {printData.membersData.reduce((sum, m) => sum + Number(m.income_wage || 0) + Number(m.income_agri || 0) + Number(m.income_business || 0) + Number(m.income_welfare || 0) + Number(m.income_other || 0), 0)}</p>
+          </div>
+
+          <div className="print-page mx-auto w-[210mm] min-h-[277mm] box-border bg-white p-0">
+            <h2 className="text-xl font-bold mb-3">4. ข้อมูลครอบครัวและสภาพความเป็นอยู่</h2>
+            <div className="text-sm space-y-2">
+              <p><strong>อยู่กับ:</strong> {printData.visitData.left_with || '-'}</p>
+              <p><strong>สมาชิกที่เกี่ยวข้อง:</strong> {formatRelationships(printData.visitData.family_relationships)}</p>
+              <p><strong>เวลาที่ใช้ร่วมกันในครอบครัว:</strong> {printData.visitData.family_time_hours ?? '-'} ชั่วโมง</p>
+              <p><strong>สมาชิกที่พึ่งพิง:</strong> {formatList(printData.visitData.dependents)}</p>
+              <p><strong>ประเภทที่อยู่อาศัย:</strong> {printData.visitData.housing_type || '-'}</p>
+              <p><strong>สภาพที่อยู่อาศัย:</strong> {formatList(printData.visitData.housing_condition)}</p>
+              <p><strong>ยานพาหนะของครอบครัว:</strong> {formatList(printData.visitData.vehicles)}</p>
+              <p><strong>ที่ดินทางการเกษตร:</strong> {printData.visitData.agricultural_land || '-'}</p>
+              <p><strong>อาชีพนักเรียน:</strong> {printData.visitData.student_job || '-'}</p>
+              <p><strong>รายได้จากงานของนักเรียน:</strong> {printData.visitData.student_job_income ?? '-'}</p>
+              <p><strong>เงินค่าขนม:</strong> {printData.visitData.student_allowance ?? '-'}</p>
+              <p><strong>ความต้องการของผู้ปกครองต่อโรงเรียน:</strong> {formatList(printData.visitData.parent_needs_school)}</p>
+              <p><strong>ความช่วยเหลือที่เคยได้รับ:</strong> {formatList(printData.visitData.past_help_received)}</p>
+              <p><strong>ข้อกังวลของผู้ปกครอง:</strong> {printData.visitData.parent_concerns || '-'}</p>
+            </div>
+          </div>
+
+          <div className="print-page mx-auto w-[210mm] min-h-[277mm] box-border bg-white p-0">
+            <h2 className="text-xl font-bold mb-3">5. พฤติกรรม ความเสี่ยง และการเดินทาง</h2>
+            <div className="text-sm space-y-2">
+              <p><strong>ระยะทางไปโรงเรียน:</strong> {printData.visitData.travel_distance_km ?? '-'} กม.</p>
+              <p><strong>เวลาเดินทาง:</strong> {printData.visitData.travel_time_hours ?? '-'} ชม. {printData.visitData.travel_time_mins ?? '-'} นาที</p>
+              <p><strong>วิธีเดินทาง:</strong> {printData.visitData.travel_method || '-'}</p>
+              <p><strong>งานบ้าน:</strong> {formatList(printData.visitData.chores)}</p>
+              <p><strong>งานอดิเรก:</strong> {formatList(printData.visitData.hobbies)}</p>
+              <p><strong>การเข้าถึงอินเทอร์เน็ต:</strong> {printData.visitData.internet_access || '-'}</p>
+              <p><strong>การใช้เครื่องมือสื่อสาร:</strong> {formatList(printData.visitData.device_usage)}</p>
+              <p><strong>ความเสี่ยงด้านสุขภาพ:</strong> {formatList(printData.visitData.risk_health)}</p>
+              <p><strong>ความเสี่ยงด้านสวัสดิการ:</strong> {formatList(printData.visitData.risk_welfare)}</p>
+              <p><strong>ความเสี่ยงด้านสารเสพติด:</strong> {formatList(printData.visitData.risk_drugs)}</p>
+              <p><strong>ความเสี่ยงด้านความรุนแรง:</strong> {formatList(printData.visitData.risk_violence)}</p>
+              <p><strong>ความเสี่ยงด้านเพศ:</strong> {formatList(printData.visitData.risk_sexual)}</p>
+              <p><strong>ความเสี่ยงด้านเกม:</strong> {formatList(printData.visitData.risk_gaming)}</p>
+            </div>
+          </div>
+
+          <div className="print-page mx-auto w-[210mm] min-h-[277mm] box-border bg-white p-0">
+            <h2 className="text-xl font-bold mb-3">6. รูปภาพประกอบ</h2>
+            {printData.imageUrls && printData.imageUrls.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3">
+                {printData.imageUrls.map((url, index) => (
+                  <div key={url} className="border border-gray-300 p-2">
+                    <div className="text-xs font-bold mb-1">รูปที่ {index + 1}</div>
+                    <img src={url} alt={`visit-${index + 1}`} className="w-full h-[80mm] object-contain bg-gray-50" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600">ไม่มีรูปภาพแนบ</p>
+            )}
           </div>
         </div>
       )}
