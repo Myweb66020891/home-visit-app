@@ -7,6 +7,7 @@ function VisitForm({ editId, onComplete }) {
   // ================= STATE หลัก =================
   const [formData, setFormData] = useState({
     student_first_name: '', student_last_name: '', class_level: '', student_citizen_id: '',
+    student_phone: '', student_email: '',
     guardian_name: '', guardian_last_name: '', guardian_phone: '', guardian_relation: '',
     guardian_occupation: '', guardian_education: '', guardian_citizen_id: '', is_registered_poor: false,
     dependents: [], housing_type: '', housing_condition: [], vehicles: [], agricultural_land: '',
@@ -23,9 +24,19 @@ function VisitForm({ editId, onComplete }) {
     { member_number: 1, age: '', relation: '', has_disability: '', income_wage: 0, income_agri: 0, income_business: 0, income_welfare: 0, income_other: 0, total_income: 0 }
   ]);
   const [imageFiles, setImageFiles] = useState([]);
+  const [studentPhotoFile, setStudentPhotoFile] = useState(null);
+  const [studentPhotoPreview, setStudentPhotoPreview] = useState(null);
   
   const [submitStatus, setSubmitStatus] = useState({ loading: false, success: false, error: null });
-  const [isFetchingLocation, setIsFetchingLocation] = useState(false); // 🌟 state เช็คสถานะดึง GPS
+  const [isFetchingLocation, setIsFetchingLocation] = useState(false);
+
+  const handleStudentPhotoChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setStudentPhotoFile(file);
+      setStudentPhotoPreview(URL.createObjectURL(file));
+    }
+  };
 
   // ================= ดึงข้อมูลเมื่อเป็นโหมดแก้ไข =================
   useEffect(() => {
@@ -183,6 +194,20 @@ function VisitForm({ editId, onComplete }) {
           await supabase.storage.from('visit_images').upload(fileName, file);
         }
       }
+
+      // 🌟 อัปโหลดรูปถ่ายประจำตัวนักเรียน (ถ้ามี)
+      if (studentPhotoFile && visitId) {
+        try {
+          const photoName = `profile_${visitId}_${Date.now()}.${studentPhotoFile.name.split('.').pop()}`;
+          const { error: photoErr } = await supabase.storage.from('visit_images').upload(photoName, studentPhotoFile);
+          if (!photoErr) {
+            const publicUrl = supabase.storage.from('visit_images').getPublicUrl(photoName).data.publicUrl;
+            await supabase.from('home_visits').update({ student_photo_url: publicUrl }).eq('id', visitId);
+          }
+        } catch (photoErr) {
+          console.warn('Upload student photo warning:', photoErr);
+        }
+      }
       
       setSubmitStatus({ loading: false, success: true, error: null });
       
@@ -267,15 +292,42 @@ function VisitForm({ editId, onComplete }) {
       {step === 1 && (
         <div className="space-y-4 text-sm animate-fade-in">
           <h2 className="font-bold text-lg">1. ข้อมูลนักเรียนและผู้ปกครอง</h2>
+          
+          {/* 🌟 ปุ่มและพรีวิวแนบรูปถ่ายนักเรียน (สำหรับแสดงมุมขวาบนใน PDF) */}
+          <div className="flex items-center gap-4 bg-blue-50/80 p-3 rounded-lg border border-blue-200 mb-4">
+            <div className="relative w-16 h-20 border-2 border-blue-400 rounded overflow-hidden bg-gray-200 flex justify-center items-center shrink-0 shadow-sm">
+              {studentPhotoPreview || formData.student_photo_url ? (
+                <img src={studentPhotoPreview || formData.student_photo_url} alt="รูปนักเรียน" className="w-full h-full object-cover" />
+              ) : (
+                <div className="text-center text-gray-400">
+                  <span className="text-2xl block">📷</span>
+                  <span className="text-[9px]">รูปนักเรียน</span>
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-blue-900 mb-1">👤 รูปถ่ายนักเรียน (แสดงมุมขวาบนของรายงาน PDF)</label>
+              <input 
+                type="file" 
+                accept="image/*" 
+                onChange={handleStudentPhotoChange} 
+                className="text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
+              />
+              <p className="text-[11px] text-gray-500 mt-1">* รองรับไฟล์ภาพ .jpg, .png สำหรับแนบเป็นรูปถ่ายประจำตัว</p>
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <input type="text" name="student_first_name" placeholder="ชื่อนักเรียน" value={formData.student_first_name || ''} onChange={handleChange} className="border p-2 rounded" />
             <input type="text" name="student_last_name" placeholder="นามสกุลนักเรียน" value={formData.student_last_name || ''} onChange={handleChange} className="border p-2 rounded" />
             <input type="text" name="class_level" placeholder="ชั้น" value={formData.class_level || ''} onChange={handleChange} className="border p-2 rounded" />
-            <input type="text" name="student_citizen_id" placeholder="เลขบัตรประชาชนนักเรียน" value={formData.student_citizen_id || ''} onChange={handleChange} className="border p-2 rounded" />
+            <input type="text" name="student_citizen_id" placeholder="เลขประจำตัวนักเรียน" value={formData.student_citizen_id || ''} onChange={handleChange} className="border p-2 rounded" />
             <input type="text" name="guardian_name" placeholder="ชื่อผู้ปกครอง" value={formData.guardian_name || ''} onChange={handleChange} className="border p-2 rounded" />
             <input type="text" name="guardian_relation" placeholder="ความสัมพันธ์กับนักเรียน" value={formData.guardian_relation || ''} onChange={handleChange} className="border p-2 rounded" />
+            <input type="text" name="student_phone" placeholder="เบอร์โทรนักเรียน" value={formData.student_phone || ''} onChange={handleChange} className="border p-2 rounded" />
+            <input type="text" name="guardian_phone" placeholder="เบอร์โทรผู้ปกครอง" value={formData.guardian_phone || ''} onChange={handleChange} className="border p-2 rounded" />
+            <input type="email" name="student_email" placeholder="อีเมลนักเรียน" value={formData.student_email || ''} onChange={handleChange} className="border p-2 rounded" />
           </div>
-          <label className="flex items-center">
+          <label className="flex items-center mt-3">
             <input type="checkbox" name="is_registered_poor" checked={formData.is_registered_poor || false} onChange={handleChange} className="mr-2" /> เคยลงทะเบียนเพื่อสวัสดิการแห่งรัฐ
           </label>
 

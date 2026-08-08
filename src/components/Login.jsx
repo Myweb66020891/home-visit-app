@@ -62,10 +62,10 @@ function Login() {
 
       <div className="bg-white p-8 rounded-2xl shadow-xl w-full max-w-md relative z-10">
         <div className="text-center mb-8">
-          <div className="w-20 h-20 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto mb-4 text-4xl shadow-lg transform rotate-3">
-            🏫
+          <div className="w-24 h-24 mx-auto mb-4 flex items-center justify-center">
+            <img src="/logo.png" alt="Student Home Visit Logo" className="w-full h-full object-contain filter drop-shadow-md" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-800">ระบบบันทึกการเยี่ยมบ้าน</h1>
+          <h1 className="text-2xl font-bold text-gray-800">Student Home Visit</h1>
           <p className="text-gray-500 mt-2">
             {isLoginView ? 'เข้าสู่ระบบเพื่อใช้งาน (สำหรับบุคลากร)' : 'ลงทะเบียนบัญชีใหม่ (สำหรับคุณครู)'}
           </p>

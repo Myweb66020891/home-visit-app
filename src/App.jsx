@@ -75,9 +75,9 @@ function App() {
             
             {/* โลโก้ และ เมนู */}
             <div className="flex flex-wrap items-center gap-2 md:gap-4">
-              <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-700 to-indigo-600 mr-4 md:mr-8 flex items-center gap-3">
-                <span className="text-3xl filter drop-shadow-sm">🏡</span> 
-                <span className="hidden sm:inline">ระบบเยี่ยมบ้าน</span>
+              <div className="text-xl md:text-2xl font-black text-slate-800 mr-4 md:mr-8 flex items-center gap-3">
+                <img src="/logo.png" alt="Logo" className="w-10 h-10 object-contain shrink-0" /> 
+                <span className="bg-gradient-to-r from-blue-800 to-indigo-700 bg-clip-text text-transparent font-bold">Student Home Visit</span>
               </div>
               
               <button onClick={() => navigateTo('dashboard')} className={`px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${currentPage === 'dashboard' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 transform scale-105' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
