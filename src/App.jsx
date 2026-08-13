@@ -4,6 +4,7 @@ import VisitForm from './components/VisitForm';
 import Dashboard from './components/Dashboard';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
+import UserManual from './components/UserManual';
 
 function App() {
   const [session, setSession] = useState(null);
@@ -93,6 +94,10 @@ function App() {
                   ⚙️ จัดการระบบ
                 </button>
               )}
+
+              <button onClick={() => navigateTo('manual')} className={`px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${currentPage === 'manual' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 transform scale-105' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}>
+                📖 คู่มือการใช้งาน
+              </button>
             </div>
 
             {/* โปรไฟล์ผู้ใช้ */}
@@ -116,6 +121,7 @@ function App() {
       {/* 🌟 พื้นที่เนื้อหา */}
       <main className="py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {currentPage === 'admin' && isAdmin ? <AdminPanel /> : 
+         currentPage === 'manual' ? <UserManual isAdmin={isAdmin} /> :
          currentPage === 'dashboard' ? <Dashboard onEdit={handleEdit} /> : 
          <VisitForm editId={editVisitId} onComplete={() => navigateTo('dashboard')} />}
       </main>
