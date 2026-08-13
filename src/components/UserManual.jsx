@@ -386,6 +386,26 @@ function UserManual({ isAdmin }) {
 
               </div>
 
+              {/* Direct Database Explorer Guide Section */}
+              <div className="bg-white p-5 rounded-xl border border-rose-200 mb-6 shadow-sm">
+                <h3 className="font-bold text-emerald-800 text-sm mb-3 flex items-center gap-2">
+                  <span>🗄️</span> 3. เครื่องมือเข้าถึงฐานข้อมูลโดยตรง (ปุ่ม "ไปหลังบ้าน" & Direct Database Explorer)
+                </h3>
+                <p className="text-xs text-slate-600 mb-3">
+                  ช่วยให้ผู้ดูแลระบบ (Admin) สามารถตรวจสอบ ค้นหา และบริหารจัดการข้อมูลระดับตารางในฐานข้อมูล PostgreSQL ได้อย่างรวดเร็ว สะดวกสบาย:
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="bg-emerald-50/70 p-3 rounded-lg border border-emerald-100">
+                    <span className="font-bold text-emerald-900 block mb-1">🗄️ ปุ่ม "ไปหลังบ้าน" บน Navbar:</span>
+                    ปุ่มทางลัดพิเศษบนแถบเมนูด้านบน (แสดงเฉพาะ Admin) สำหรับกดเปิดไปยัง Supabase Project Dashboard เพื่อเข้าถึง SQL Editor, Storage Buckets และการตั้งค่าโปรเจกต์บนคลาวด์
+                  </div>
+                  <div className="bg-blue-50/70 p-3 rounded-lg border border-blue-100">
+                    <span className="font-bold text-blue-900 block mb-1">⚡ ตารางฐานข้อมูลโดยตรง (ในเว็บแอป):</span>
+                    แท็บพิเศษในหน้า Admin Panel สำหรับสลับดูตาราง <code className="bg-white px-1 rounded">home_visits</code>, <code className="bg-white px-1 rounded">profiles</code>, <code className="bg-white px-1 rounded">students</code>, <code className="bg-white px-1 rounded">household_members</code> ค้นหาแถวข้อมูล ดูโครงสร้าง JSON ดิบ และกดลบข้อมูลได้ทันทีโดยไม่ต้องล็อกอินเว็บ Supabase เพิ่มเติม
+                  </div>
+                </div>
+              </div>
+
               {/* Research PDF Context */}
               <div className="bg-white p-5 rounded-xl border border-rose-200">
                 <h3 className="font-bold text-slate-800 text-sm mb-2 text-rose-900">📑 ข้อมูลอ้างอิงจากเล่มรายงานโครงงานวิจัย (PDF Reference):</h3>
