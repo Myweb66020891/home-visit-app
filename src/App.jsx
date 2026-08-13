@@ -91,9 +91,20 @@ function App() {
                 </button>
                 
                 {isAdmin && (
-                  <button onClick={() => navigateTo('admin')} className={`px-3.5 py-2 text-xs lg:text-sm font-bold rounded-xl transition-all duration-300 border-2 whitespace-nowrap ${currentPage === 'admin' ? 'bg-red-50 text-red-700 border-red-200 shadow-sm' : 'border-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
-                    ⚙️ จัดการระบบ
-                  </button>
+                  <>
+                    <button onClick={() => navigateTo('admin')} className={`px-3.5 py-2 text-xs lg:text-sm font-bold rounded-xl transition-all duration-300 border-2 whitespace-nowrap ${currentPage === 'admin' ? 'bg-red-50 text-red-700 border-red-200 shadow-sm' : 'border-transparent text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>
+                      ⚙️ จัดการระบบ
+                    </button>
+                    <a 
+                      href="https://supabase.com/dashboard/project/zwoukqjxsdogffxxcasw" 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-2 text-xs lg:text-sm font-bold rounded-xl transition-all duration-300 border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white shadow-sm whitespace-nowrap flex items-center gap-1"
+                      title="เข้าถึงระบบฐานข้อมูล Supabase โดยตรง (เฉพาะผู้ดูแลระบบ)"
+                    >
+                      🗄️ ไปหลังบ้าน
+                    </a>
+                  </>
                 )}
 
                 <button onClick={() => navigateTo('manual')} className={`px-3.5 py-2 text-xs lg:text-sm font-bold rounded-xl transition-all duration-300 whitespace-nowrap ${currentPage === 'manual' ? 'bg-blue-600 text-white shadow-md shadow-blue-200 transform scale-105' : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`}>

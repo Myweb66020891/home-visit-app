@@ -64,9 +64,19 @@ function AdminPanel() {
         <h2 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
           <span className="text-3xl">⚙️</span> จัดการผู้ใช้งานระบบ
         </h2>
-        <button onClick={fetchUsers} className="mt-3 md:mt-0 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium transition-colors">
-          🔄 รีเฟรชข้อมูล
-        </button>
+        <div className="flex items-center gap-3 mt-3 md:mt-0">
+          <a 
+            href="https://supabase.com/dashboard/project/zwoukqjxsdogffxxcasw" 
+            target="_blank" 
+            rel="noopener noreferrer" 
+            className="text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-1.5"
+          >
+            🗄️ ไปหลังบ้าน (Supabase)
+          </a>
+          <button onClick={fetchUsers} className="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium transition-colors">
+            🔄 รีเฟรชข้อมูล
+          </button>
+        </div>
       </div>
 
       {actionMessage.text && (
