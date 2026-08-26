@@ -1,7 +1,10 @@
 import { useState } from 'react';
 
 function UserManual({ isAdmin }) {
-  const [activeTab, setActiveTab] = useState('import_export');
+  const [selectedTab, setSelectedTab] = useState('import_export');
+  // หากไม่ใช่ Admin แต่แท็บที่เลือกเป็นแท็บของ Admin ให้แสดงหน้าแรก (Derived State)
+  const activeTab = (!isAdmin && (selectedTab === 'admin' || selectedTab === 'schema')) ? 'import_export' : selectedTab;
+  const setActiveTab = setSelectedTab;
 
   return (
     <div className="bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-gray-100 animate-fade-in max-w-6xl mx-auto">
@@ -14,7 +17,7 @@ function UserManual({ isAdmin }) {
             <h1 className="text-2xl md:text-3xl font-black text-slate-800">คู่มือการใช้งานระบบ (Student Home Visit System)</h1>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            คู่มือการใช้งานฟังก์ชัน การนำเข้า-ส่งออกไฟล์ อธิบายแบบฟอร์มรายงาน และคู่มือพิเศษสำหรับผู้ดูแลระบบ (Admin)
+            คู่มือการใช้งานฟังก์ชัน การนำเข้า-ส่งออกไฟล์ อธิบายแบบฟอร์มรายงาน{isAdmin ? ' และคู่มือพิเศษสำหรับผู้ดูแลระบบ (Admin)' : ''}
           </p>
         </div>
         <div className="flex items-center gap-2 bg-blue-50 text-blue-800 px-4 py-2 rounded-2xl text-xs font-bold border border-blue-100">
@@ -57,27 +60,31 @@ function UserManual({ isAdmin }) {
           📈 แดชบอร์ด & พิมพ์ PDF
         </button>
 
-        <button
-          onClick={() => setActiveTab('admin')}
-          className={`flex-1 min-w-[150px] py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition-all relative ${
-            activeTab === 'admin'
-              ? 'bg-red-600 text-white shadow-md transform scale-[1.02]'
-              : 'text-red-700 hover:bg-red-50'
-          }`}
-        >
-          👑 คู่มือพิเศษสำหรับ Admin
-        </button>
+        {isAdmin && (
+          <>
+            <button
+              onClick={() => setActiveTab('admin')}
+              className={`flex-1 min-w-[150px] py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition-all relative ${
+                activeTab === 'admin'
+                  ? 'bg-red-600 text-white shadow-md transform scale-[1.02]'
+                  : 'text-red-700 hover:bg-red-50'
+              }`}
+            >
+              👑 คู่มือพิเศษสำหรับ Admin
+            </button>
 
-        <button
-          onClick={() => setActiveTab('schema')}
-          className={`flex-1 min-w-[150px] py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition-all ${
-            activeTab === 'schema'
-              ? 'bg-white text-blue-700 shadow-md transform scale-[1.02]'
-              : 'text-slate-600 hover:bg-slate-200/60'
-          }`}
-        >
-          📑 โครงสร้างระบบ & ฐานข้อมูล
-        </button>
+            <button
+              onClick={() => setActiveTab('schema')}
+              className={`flex-1 min-w-[150px] py-3 px-4 rounded-xl text-xs md:text-sm font-bold transition-all ${
+                activeTab === 'schema'
+                  ? 'bg-white text-blue-700 shadow-md transform scale-[1.02]'
+                  : 'text-slate-600 hover:bg-slate-200/60'
+              }`}
+            >
+              📑 โครงสร้างระบบ & ฐานข้อมูล
+            </button>
+          </>
+        )}
       </div>
 
       {/* Tab Content */}
@@ -318,7 +325,7 @@ function UserManual({ isAdmin }) {
         )}
 
         {/* ================= TAB 4: ADMIN GUIDE (SPECIAL) ================= */}
-        {activeTab === 'admin' && (
+        {activeTab === 'admin' && isAdmin && (
           <div className="space-y-6 animate-fade-in">
             <div className="bg-rose-50/70 p-6 rounded-2xl border border-rose-200">
               
@@ -359,7 +366,7 @@ function UserManual({ isAdmin }) {
                     </li>
                     <li className="flex items-start gap-2">
                       <span className="font-bold text-red-600 min-w-[90px]">🗑️ ลบบัญชีผู้ใช้:</span>
-                      <span>กดปุ่มลบเพื่อยกเลิกสิทธิ์บัญชีครูที่ไม่ต้องการออกจากตาราง <code className="bg-slate-100 px-1 rounded">profiles</code></span>
+                      <span>ดำเนินการลบผ่านแผงควบคุมหลักของ Supabase ในหมวด Authentication → Users (ดูวิธีปฏิบัติในหัวข้อ 4)</span>
                     </li>
                   </ul>
                 </div>
@@ -374,12 +381,8 @@ function UserManual({ isAdmin }) {
                       <span>ตัวเลือกพิเศษในแถบคัดกรอง สำหรับเลือกดูข้อมูลการเยี่ยมบ้านเฉพาะรายชื่อครูผู้บันทึกท่านใดท่านหนึ่ง เพื่อตรวจสอบผลการทำงานของครูที่ปรึกษา</span>
                     </li>
                     <li className="flex items-start gap-2">
-                      <span className="font-bold text-red-600 min-w-[100px]">🗑️ ลบข้อมูลทั้งหมด:</span>
-                      <span>ปุ่มพิเศษสำหรับ Admin ในการรีเซ็ตลบข้อมูลการเยี่ยมบ้านทั้งหมดออกจากฐานข้อมูล (มีระบบ Confirmation แจ้งเตือนก่อนลบ)</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="font-bold text-emerald-600 min-w-[100px]">🏷️ Admin View:</span>
-                      <span>ตารางข้อมูลบนแดชบอร์ดจะเพิ่มคอลัมน์แสดงอีเมลของคุณครูผู้บันทึกข้อมูลนักเรียนรายนั้นๆ</span>
+                      <span className="font-bold text-emerald-600 min-w-[100px]">🏷️ ครูผู้บันทึก:</span>
+                      <span>ตารางข้อมูลบนแดชบอร์ดแสดงอีเมลของคุณครูผู้บันทึกข้อมูลนักเรียนรายนั้นๆ</span>
                     </li>
                   </ul>
                 </div>
@@ -389,19 +392,65 @@ function UserManual({ isAdmin }) {
               {/* Direct Database Explorer Guide Section */}
               <div className="bg-white p-5 rounded-xl border border-rose-200 mb-6 shadow-sm">
                 <h3 className="font-bold text-emerald-800 text-sm mb-3 flex items-center gap-2">
-                  <span>🗄️</span> 3. เครื่องมือเข้าถึงฐานข้อมูลโดยตรง (ปุ่ม "ไปหลังบ้าน" & Direct Database Explorer)
+                  <span>🗄️</span> 3. เครื่องมือเข้าถึงฐานข้อมูลโดยตรง (Direct Database Explorer)
                 </h3>
                 <p className="text-xs text-slate-600 mb-3">
                   ช่วยให้ผู้ดูแลระบบ (Admin) สามารถตรวจสอบ ค้นหา และบริหารจัดการข้อมูลระดับตารางในฐานข้อมูล PostgreSQL ได้อย่างรวดเร็ว สะดวกสบาย:
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  <div className="bg-emerald-50/70 p-3 rounded-lg border border-emerald-100">
-                    <span className="font-bold text-emerald-900 block mb-1">🗄️ ปุ่ม "ไปหลังบ้าน" บน Navbar:</span>
-                    ปุ่มทางลัดพิเศษบนแถบเมนูด้านบน (แสดงเฉพาะ Admin) สำหรับกดเปิดไปยัง Supabase Project Dashboard เพื่อเข้าถึง SQL Editor, Storage Buckets และการตั้งค่าโปรเจกต์บนคลาวด์
-                  </div>
-                  <div className="bg-blue-50/70 p-3 rounded-lg border border-blue-100">
-                    <span className="font-bold text-blue-900 block mb-1">⚡ ตารางฐานข้อมูลโดยตรง (ในเว็บแอป):</span>
+                  <div className="bg-blue-50/70 p-3 rounded-lg border border-blue-100 md:col-span-2">
+                    <span className="font-bold text-blue-900 block mb-1">⚡ ตารางฐานข้อมูลโดยตรง (ในแท็บ Admin Panel):</span>
                     แท็บพิเศษในหน้า Admin Panel สำหรับสลับดูตาราง <code className="bg-white px-1 rounded">home_visits</code>, <code className="bg-white px-1 rounded">profiles</code>, <code className="bg-white px-1 rounded">students</code>, <code className="bg-white px-1 rounded">household_members</code> ค้นหาแถวข้อมูล ดูโครงสร้าง JSON ดิบ และกดลบข้อมูลได้ทันทีโดยไม่ต้องล็อกอินเว็บ Supabase เพิ่มเติม
+                  </div>
+                </div>
+              </div>
+
+              {/* Delete User via Supabase Authentication Users Guide */}
+              <div className="bg-white p-5 rounded-xl border border-rose-200 mb-6 shadow-sm">
+                <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 mb-3 border-b border-rose-100 pb-2">
+                  <h3 className="font-bold text-red-800 text-sm flex items-center gap-2">
+                    <span>🗑️</span> 4. วิธีลบผู้ใช้งานระบบ (ผ่าน Supabase Authentication Users)
+                  </h3>
+                  <a
+                    href="https://supabase.com/dashboard/project/zwoukqjxsdogffxxcasw/auth/users"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-3.5 py-1.5 rounded-lg shadow-sm transition w-fit"
+                  >
+                    🚀 ไปที่ Supabase Authentication Users ↗
+                  </a>
+                </div>
+                <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                  เพื่อความปลอดภัยขั้นสูงและป้องกันข้อผิดพลาด บัญชีผู้ใช้งานระบบทั้งหมดจะถูกควบคุมด้วยระบบ <span className="font-bold text-slate-800">Supabase Auth</span> หากต้องการลบบัญชีผู้ใช้งานออกจากระบบอย่างถาวร ให้ผู้ดูแลระบบ (Admin) ดำเนินการตาม 4 ขั้นตอนดังนี้:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                  <div className="bg-rose-50/60 p-3.5 rounded-xl border border-rose-100 flex flex-col justify-between">
+                    <div>
+                      <span className="w-6 h-6 rounded-full bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center mb-2">1</span>
+                      <h4 className="font-bold text-rose-900 mb-1">เข้า Supabase Dashboard</h4>
+                      <p className="text-slate-600 text-[11px] leading-relaxed">เข้าสู่ระบบ Supabase ไปที่โครงการของระบบเยี่ยมบ้าน</p>
+                    </div>
+                  </div>
+                  <div className="bg-rose-50/60 p-3.5 rounded-xl border border-rose-100 flex flex-col justify-between">
+                    <div>
+                      <span className="w-6 h-6 rounded-full bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center mb-2">2</span>
+                      <h4 className="font-bold text-rose-900 mb-1">หมวด Authentication → Users</h4>
+                      <p className="text-slate-600 text-[11px] leading-relaxed">ที่แถบเมนูด้านซ้าย เลือกหมวด <span className="font-bold text-slate-800">Authentication</span> แล้วคลิกเมนูย่อย <span className="font-bold text-rose-800">Users</span></p>
+                    </div>
+                  </div>
+                  <div className="bg-rose-50/60 p-3.5 rounded-xl border border-rose-100 flex flex-col justify-between">
+                    <div>
+                      <span className="w-6 h-6 rounded-full bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center mb-2">3</span>
+                      <h4 className="font-bold text-rose-900 mb-1">เลือกคนที่จะลบ</h4>
+                      <p className="text-slate-600 text-[11px] leading-relaxed">ค้นหาด้วย Email/UID แล้วติ๊กเลือกหน้าชื่อผู้ใช้ หรือคลิกที่แถวของบัญชีนั้น</p>
+                    </div>
+                  </div>
+                  <div className="bg-rose-50/60 p-3.5 rounded-xl border border-rose-100 flex flex-col justify-between">
+                    <div>
+                      <span className="w-6 h-6 rounded-full bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center mb-2">4</span>
+                      <h4 className="font-bold text-rose-900 mb-1">กด Delete User</h4>
+                      <p className="text-slate-600 text-[11px] leading-relaxed">คลิกปุ่ม <span className="font-bold text-red-600">Delete user</span> (หรือกดจุด 3 จุดด้านขวา) แล้วยืนยันการลบ บัญชีจะถูกยกเลิกถาวรทันที</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -434,7 +483,7 @@ function UserManual({ isAdmin }) {
         )}
 
         {/* ================= TAB 5: SYSTEM SCHEMA ================= */}
-        {activeTab === 'schema' && (
+        {activeTab === 'schema' && isAdmin && (
           <div className="space-y-6 animate-fade-in">
             <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200">
               <h2 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">

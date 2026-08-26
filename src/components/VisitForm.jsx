@@ -118,7 +118,7 @@ function VisitForm({ editId, onComplete }) {
         }));
         setIsFetchingLocation(false);
       },
-      (error) => {
+      () => {
         alert('ดึงพิกัดไม่สำเร็จ กรุณากด "อนุญาต (Allow)" ให้เว็บเข้าถึง Location ก่อนครับ');
         setIsFetchingLocation(false);
       }
@@ -155,13 +155,30 @@ function VisitForm({ editId, onComplete }) {
       let visitId = editId;
 
       if (editId) {
-        // โหมดแก้ไข: อัปเดตข้อมูลเดิม
-        const { error: updateErr } = await supabase.from('home_visits').update(payload).eq('id', editId);
+        // โหมดแก้ไข: อัปเดตข้อมูลเดิม และตั้งสถานะเป็น 'edited' เพื่อเปลี่ยนสถานะเป็น "แก้ไขแล้ว"
+        payload.import_status = 'edited';
+        delete payload.profiles;
+
+        // ถ้าไม่มี teacher_id ให้ผูกกับครูคนปัจจุบันที่ทำการแก้ไข
+        if (!payload.teacher_id && userId) {
+          payload.teacher_id = userId;
+        }
+
+        const { data: updatedRows, error: updateErr } = await supabase
+          .from('home_visits')
+          .update(payload)
+          .eq('id', editId)
+          .select();
+
         if (updateErr) throw updateErr;
+
+        if (!updatedRows || updatedRows.length === 0) {
+          throw new Error('บันทึกไม่สำเร็จ เนื่องจาก Supabase RLS ไม่อนุญาตให้แก้ไขข้อมูลแถวนี้ (กรุณาตรวจสอบ Policy การ UPDATE ตาราง home_visits ใน Supabase)');
+        }
 
         // ลบสมาชิกครอบครัวเดิมออกก่อน แล้วบันทึกชุดใหม่เข้าไป
         const { error: delMemErr } = await supabase.from('household_members').delete().eq('visit_id', editId);
-        if (delMemErr) throw delMemErr;
+        if (delMemErr) console.warn('delMemErr:', delMemErr.message);
       } else {
         // โหมดสร้างใหม่
         const { data: visitData, error: visitErr } = await supabase.from('home_visits').insert([payload]).select().single();

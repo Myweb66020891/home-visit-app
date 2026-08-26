@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
 import * as XLSX from 'xlsx';
 
@@ -92,7 +91,6 @@ function Dashboard({ onEdit }) {
       };
 
       const colStudentId = getColIndex(['รหัสประจำตัว', 'เลขประจำตัว']);
-      const colPrefix = getColIndex(['คำนำหน้า']);
       const colFirstName = getColIndex(['ชื่อ (ไทย)', 'ชื่อ'], ['คำนำหน้า', 'ผู้ปกครอง', 'บิดา', 'มารดา']);
       const colLastName = getColIndex(['นามสกุล (ไทย)', 'นามสกุล'], ['คำนำหน้า', 'ผู้ปกครอง', 'บิดา', 'มารดา']);
       const colClass = getColIndex(['กลุ่มเรียน', 'ระดับชั้น', 'ชั้น']);
@@ -226,23 +224,38 @@ function Dashboard({ onEdit }) {
       setCurrentUser({ id: session.user.id, role: userRole, email: profile?.email });
 
       // 3. ดึงข้อมูลการเยี่ยมบ้านทั้งหมด (และ Join ตาราง profiles เพื่อเอาชื่อครูมาด้วย)
-      const { data: visitsData, error: visitErr } = await supabase
+      let visitsData = [];
+      let visitErr = null;
+
+      const resWithJoin = await supabase
         .from('home_visits')
         .select(`
           *,
           profiles:teacher_id ( email )
         `)
         .order('created_at', { ascending: false });
-      
+
+      if (resWithJoin.error) {
+        console.warn('Query with join failed, falling back to direct select:', resWithJoin.error);
+        const resDirect = await supabase
+          .from('home_visits')
+          .select('*')
+          .order('created_at', { ascending: false });
+        visitsData = resDirect.data || [];
+        visitErr = resDirect.error;
+      } else {
+        visitsData = resWithJoin.data || [];
+      }
+
       if (visitErr) throw visitErr;
-      
+
       // ถ้าเป็น Admin ดึงรายชื่อครูทั้งหมดมาใส่ Dropdown ด้วย
       if (userRole === 'admin') {
         const { data: teachers } = await supabase.from('profiles').select('id, email').eq('role', 'teacher');
         setTeachersList(teachers || []);
       }
 
-      setVisits(visitsData || []);
+      setVisits(visitsData);
     } catch (error) {
       alert('ไม่สามารถดึงข้อมูลได้: ' + error.message);
     } finally {
@@ -380,9 +393,7 @@ function Dashboard({ onEdit }) {
     const riskMatch = filterRisk === '' || 
                       (filterRisk === 'risk' ? checkRisk(v) : !checkRisk(v));
     
-    const viewPermissionMatch = currentUser?.role === 'admin' 
-      ? (filterTeacher === '' || v.teacher_id === filterTeacher)
-      : (v.teacher_id === currentUser?.id || !v.teacher_id);
+    const viewPermissionMatch = filterTeacher === '' || v.teacher_id === filterTeacher;
 
     return searchMatch && classMatch && riskMatch && viewPermissionMatch;
   });
@@ -562,8 +573,7 @@ function Dashboard({ onEdit }) {
       <div className="dashboard-ui max-w-7xl mx-auto p-6 bg-white shadow-lg rounded mt-6 mb-10 text-gray-700 relative">
         <div className="flex flex-col md:flex-row justify-between items-center mb-6 border-b pb-4 gap-4">
           <h1 className="text-2xl font-bold text-blue-800">
-            📊 แดชบอร์ดข้อมูลการเยี่ยมบ้าน 
-            {currentUser?.role === 'admin' && <span className="ml-2 text-xs bg-red-100 text-red-600 px-2 py-1 rounded-full uppercase">Admin View</span>}
+            📊 แดชบอร์ดข้อมูลการเยี่ยมบ้าน
           </h1>
           
           <div className="flex gap-2 items-center flex-wrap">
@@ -643,7 +653,7 @@ function Dashboard({ onEdit }) {
             <div className="lg:col-span-4 mt-2 pt-3 border-t">
               <label className="text-xs font-bold text-gray-500 mr-3">👑 Admin Filter:</label>
               <select value={filterTeacher} onChange={(e) => setFilterTeacher(e.target.value)} className="border p-2 rounded bg-white text-sm w-full md:w-auto">
-                <option value="">-- ดูข้อมูลของทุกคุณครู --</option>
+                <option value="">-- ดูข้อมูลของครูทุกคน --</option>
                 {teachersList.map(t => <option key={t.id} value={t.id}>เพิ่มโดย: {t.email}</option>)}
               </select>
             </div>
@@ -658,7 +668,7 @@ function Dashboard({ onEdit }) {
                   <th className="p-4">นักเรียน</th>
                   <th className="p-4">ระดับชั้น</th>
                   <th className="p-4 text-center">ความเสี่ยง</th>
-                  {currentUser?.role === 'admin' && <th className="p-4 text-gray-400 font-normal">เพิ่มโดย (Admin View)</th>}
+                  <th className="p-4">ครูผู้บันทึก</th>
                   <th className="p-4">วันที่บันทึก</th>
                   <th className="p-4 text-center">สถานะ</th>
                   <th className="p-4 text-center">จัดการ</th>
@@ -682,22 +692,20 @@ function Dashboard({ onEdit }) {
                         )}
                       </td>
 
-                      {currentUser?.role === 'admin' && (
-                        <td className="p-4 text-xs text-gray-500">{v.profiles?.email || 'ไม่มีข้อมูลครู'}</td>
-                      )}
+                      <td className="p-4 text-xs text-gray-500">{v.profiles?.email || 'ไม่มีข้อมูลครู'}</td>
 
                       <td className="p-4 text-gray-500">{new Date(v.created_at).toLocaleDateString('th-TH')}</td>
                       
                       {/* 🌟 ช่องสีแดงหมายเลข 2: แสดงสถานะเยี่ยม/แก้ไขแล้วหรือยัง */}
                       <td className="p-4 text-center">
                         {isVisitEdited(v) ? (
-                          <span className="bg-green-100 text-green-700 border border-green-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                            🟢 แก้ไขแล้ว
-                          </span>
+                           <span className="bg-green-100 text-green-700 border border-green-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1">
+                             🟢 แก้ไขแล้ว
+                           </span>
                         ) : (
-                          <span className="bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1">
-                            🟠 รอแก้ไข
-                          </span>
+                           <span className="bg-orange-100 text-orange-700 border border-orange-200 px-2.5 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1">
+                             🟠 รอแก้ไข
+                           </span>
                         )}
                       </td>
 
@@ -710,7 +718,7 @@ function Dashboard({ onEdit }) {
                     </tr>
                   ))
                 ) : (
-                  <tr><td colSpan="6" className="text-center py-10 text-gray-400 font-medium bg-gray-50">ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>
+                  <tr><td colSpan="7" className="text-center py-10 text-gray-400 font-medium bg-gray-50">ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา</td></tr>
                 )}
               </tbody>
             </table>

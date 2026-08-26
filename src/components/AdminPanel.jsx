@@ -14,15 +14,10 @@ function AdminPanel() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRowDetail, setSelectedRowDetail] = useState(null);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === 'database') {
-      fetchTableData(selectedTable);
-    }
-  }, [activeTab, selectedTable]);
+  const showMessage = (type, text) => {
+    setActionMessage({ type, text });
+    setTimeout(() => setActionMessage({ type: '', text: '' }), 4000);
+  };
 
   const fetchUsers = async () => {
     setLoadingUsers(true);
@@ -46,10 +41,21 @@ function AdminPanel() {
     }
   };
 
-  const showMessage = (type, text) => {
-    setActionMessage({ type, text });
-    setTimeout(() => setActionMessage({ type: '', text: '' }), 4000);
-  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchUsers();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'database') {
+      const timer = setTimeout(() => {
+        void fetchTableData(selectedTable);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [activeTab, selectedTable]);
 
   const handleUpdateUser = async (id, field, value) => {
     const { error } = await supabase.from('profiles').update({ [field]: value }).eq('id', id);
@@ -57,18 +63,6 @@ function AdminPanel() {
       showMessage('error', `เกิดข้อผิดพลาด: ${error.message}`);
     } else {
       showMessage('success', 'อัปเดตข้อมูลผู้ใช้สำเร็จ');
-      fetchUsers();
-    }
-  };
-
-  const handleDeleteUser = async (id, email) => {
-    if (!window.confirm(`🚨 คำเตือน: คุณต้องการลบสิทธิ์การเข้าใช้งานของ\nอีเมล: ${email} ใช่หรือไม่?\n(ข้อมูลการเยี่ยมบ้านที่ผู้ใช้นี้เคยบันทึกไว้จะไม่ถูกลบ)`)) return;
-    
-    const { error } = await supabase.from('profiles').delete().eq('id', id);
-    if (error) {
-      showMessage('error', `ลบผู้ใช้ไม่สำเร็จ: ${error.message}`);
-    } else {
-      showMessage('success', `ลบผู้ใช้ ${email} ออกจากระบบแล้ว`);
       fetchUsers();
     }
   };
@@ -211,20 +205,13 @@ function AdminPanel() {
                       </td>
 
                       <td className="p-4 text-center">
-                        <div className="flex justify-center items-center gap-2">
+                        <div className="flex justify-center items-center">
                           <button 
                             onClick={() => handleResetPassword(user.email)}
                             title="ส่งลิงก์ให้ผู้ใช้ตั้งรหัสผ่านใหม่ทางอีเมล"
                             className="bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white border border-blue-200 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
                           >
                             🔑 รีเซ็ตรหัสผ่าน
-                          </button>
-                          <button 
-                            onClick={() => handleDeleteUser(user.id, user.email)}
-                            title="ลบสิทธิ์การเข้าถึงระบบ"
-                            className="bg-red-50 text-red-600 hover:bg-red-600 hover:text-white border border-red-200 px-3 py-1.5 rounded-lg text-xs font-bold transition-all"
-                          >
-                            🗑️ ลบผู้ใช้
                           </button>
                         </div>
                       </td>
